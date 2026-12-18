@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>同樣四塊，怎麼多出一格？｜切割謬誤</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--background:light-dark(#eef6fc,#101e1f);--foreground:light-dark(#0b345c,#edf5ef);--card:light-dark(#ffffff,#172b31);--border:light-dark(#bed6eb,#44575a);--muted-foreground:light-dark(#446066,#b4cbce);--primary:light-dark(#114e91,#95cbff);--primary-foreground:light-dark(white,#11262a);--accent:light-dark(#deedff,#264944);--accent-foreground:var(--primary)}
+body{margin:0;font:16px/1.6 system-ui,"Microsoft JhengHei",sans-serif;color:var(--foreground);background:var(--background)}
+main{width:min(100%,800px);margin:0 auto;padding:clamp(14px,3vw,32px)}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 0 14px}
+h1{font-size:clamp(25px,4.5vw,38px);line-height:1.35;margin:0;letter-spacing:.04em}
+header span,footer{font-size:14px;color:var(--muted-foreground)}
+.viz-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{font:inherit;cursor:pointer;background:var(--card);color:var(--foreground);border:1px solid var(--border);border-radius:10px;padding:8px 18px;min-height:44px}
+.btn[aria-pressed=true]{background:var(--accent);color:var(--primary);border-color:var(--primary)}
+.btn-primary{color:var(--primary-foreground);background:var(--primary);border:1px solid var(--primary)}
+.btn:hover{filter:brightness(.95)}
+.btn:disabled{opacity:.55;cursor:default}
+main:has(#tl-show[aria-pressed=true]) footer{display:none}
+footer{border-top:1px solid var(--border);margin-top:20px;padding-top:12px}
+#teacher{background:var(--card);border-radius:14px;padding:15px 18px;margin-top:18px}
+#teacher p{margin:0}
+#teacher strong{color:var(--primary)}
+@media(max-width:600px){.btn{font-size:14px;padding:7px 10px}.viz-row{gap:7px}header span,footer{font-size:13px}}
+</style>
+<main>
+<header><h1>同樣四塊，怎麼多出一格？</h1><span>切割謬誤　／　13 × 5 方格板</span></header>
+<!-- begin-demo -->
+<div id="one-square" lang="zh-Hant">
+  <div class="viz-row tl-summary"><strong aria-live="polite" id="tl-count">上下對照</strong><span id="tl-size">13 × 5 ＝ 65 格</span></div>
+  <canvas id="tl-field" role="img" aria-label="上下兩個 13 × 5 方格框內的四片拼圖"></canvas>
+  <div class="viz-row tl-actions">
+    <button type="button" class="btn btn-primary" id="tl-move">重排四片</button>
+    <button type="button" class="btn" id="tl-try" aria-pressed="false">自己拼</button>
+    <button type="button" class="btn" id="tl-show" aria-pressed="false">看原理</button>
+  </div>
+  <div class="viz-row tl-hand" hidden>
+    <span>選擇拼片</span>
+    <button type="button" class="btn" data-piece="0">1</button>
+    <button type="button" class="btn" data-piece="1">2</button>
+    <button type="button" class="btn" data-piece="2">3</button>
+    <button type="button" class="btn" data-piece="3">4</button>
+  </div>
+</div>
+<style>
+#one-square{--p0:light-dark(#ed896f,#f39984);--p1:light-dark(#59c4b3,#68cdbd);--p2:light-dark(#f6cc65,#f6d47f);--p3:light-dark(#8fb2ed,#99c0fa);--print:light-dark(#113d72,#163f71);--one:light-dark(#b32260,#ff93c2);--two:light-dark(#00685f,#62ede0);--grid:light-dark(#98cae4,#4d748e);--void:light-dark(#ffe7b0,#795820)}
+#one-square [hidden]{display:none!important}
+#one-square .tl-summary{justify-content:space-between;color:var(--muted-foreground);font-size:.9em}
+#one-square .tl-summary strong{color:var(--foreground);font-weight:600}
+#one-square:has(#tl-show[aria-pressed=true]) .tl-summary strong,#triangle-lab:has(#tl-show[aria-pressed=true]) .tl-summary strong{font-size:1.18em}
+#tl-field{display:block;width:100%;aspect-ratio:1.2;background:var(--card);border:1px solid var(--border);border-radius:14px;margin:10px 0 14px}
+#tl-field.manual{touch-action:none;cursor:grab}
+#tl-field.holding{cursor:grabbing}
+#one-square .tl-actions,#one-square .tl-hand{justify-content:center}
+#one-square .tl-hand{margin-top:10px}
+</style>
+<script>
+(()=>{
+  const parts=[
+    {"name":"1","points":[[0,3],[8,0],[8,3]],"home":[0,2],"end":[5,0],"mark":[6,1.9]},
+    {"name":"2","points":[[0,2],[5,0],[5,2]],"home":[8,0],"end":[0,3],"mark":[3.8,1.3]},
+    {"name":"3","points":[[0,0],[5,0],[5,1],[2,1],[2,2],[0,2]],"home":[8,2],"end":[5,3],"mark":[1,1]},
+    {"name":"4","points":[[0,1],[2,1],[2,0],[5,0],[5,2],[0,2]],"home":[8,3],"end":[8,3],"mark":[3.6,1]}
+  ];
+  const root=document.getElementById('one-square');
+  const el=id=>root.querySelector('#tl-'+id);
+  const board=el('field'), c=board.getContext('2d'), count=el('count'), move=el('move'), manual=el('try'), explain=el('show');
+  const hand=root.querySelector('.tl-hand'),keys=[...hand.querySelectorAll('button')];
+  const choose=k=>parts.map(p=>p[k].slice());
+  let gap=6,pos=choose('end'),mode='compare',selected=0,drag=null,frame=0,colors={},unit=1,dx,dy,W,H;
+  const near=(a,b)=>Math.abs(a-b)<.001;
+  const at=k=>parts.every((p,i)=>p[k].every((v,j)=>near(pos[i][j],v)));
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
+  const reduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function palette(){
+    const sample=document.createElement('span');root.append(sample);
+    for(const k of ['p0','p1','p2','p3','print','one','two','foreground','muted-foreground','grid','void','card']){
+      sample.style.color='var(--'+k+')';colors[k]=getComputedStyle(sample).color;
+    }
+    sample.remove();resize();
+  }
+  function stroke(points,col,weight=1,dash=[]){
+    c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));
+    c.strokeStyle=col;c.lineWidth=weight/unit;c.setLineDash(dash.map(v=>v/unit));c.stroke();c.setLineDash([]);
+  }
+  function txt(s,x,y,col,px=13,bold=false){
+    c.save();c.translate(x,y);c.scale(1/unit,1/unit);c.fillStyle=col;
+    c.font=(bold?'bold ':'')+px+'px system-ui,"Microsoft JhengHei",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(s,0,0);c.restore();
+  }
+  function dot(x,y,r,col){
+    c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fillStyle=col;c.fill();
+  }
+  function path(i){
+    const p=new Path2D();
+    parts[i].points.forEach(([x,y],j)=>j?p.lineTo(x,y):p.moveTo(x,y));p.closePath();return p;
+  }
+  function tile(i,bottom){
+    const p=path(i),s=parts[i],active=bottom&&mode==='hand'&&selected===i;
+    c.save();c.translate(...(bottom?pos[i]:s.home));
+    c.fillStyle=colors['p'+i];c.fill(p);
+    c.save();c.clip(p);c.globalAlpha*=.56;
+    const w=Math.max(...s.points.map(pt=>pt[0])),h=Math.max(...s.points.map(pt=>pt[1]));
+    for(let j=1;j<w;j++)stroke([[j,0],[j,h]],colors.print,.95);
+    for(let j=1;j<h;j++)stroke([[0,j],[w,j]],colors.print,.95);
+    c.restore();c.strokeStyle=colors.print;c.lineWidth=(active?3:1.65)/unit;c.lineJoin='round';c.stroke(p);
+    if(mode==='hand'||mode==='moving'){
+      const fs=clamp(unit*.34,11,16);
+      dot(...s.mark,fs*.8/unit,colors.print);
+      txt(s.name,...s.mark,colors.p2,fs,true);
+    }
+    c.restore();
+  }
+  let progress=1;
+  const duration=6200;
+  function ease(from,to){
+    const t=clamp((progress-from)/(to-from),0,1);
+    return t*t*(3-2*t);
+  }
+  // The common diagonal runs from (0,5) to (13,0). Each bend and
+  // the diagonal enclose half a cell. Keep that area during the transfer.
+  function halfCell(lower,t){
+    const vx=13**(1-t),vy=-(5**(1-t));
+    const ax=(vx+5)/12,ay=(1+vy*ax)/vx; // vx*ay - vy*ax = 1
+    const sign=lower?-1:1;
+    const travel=lower?ease(.43,.72):ease(.63,.94);
+    const cx=6.5+travel,cy=lower?8.5+2*travel:2.5+8*travel;
+    return [[cx-vx/2,cy-vy/2],[cx+sign*ax,cy+sign*ay],[cx+vx/2,cy+vy/2]];
+  }
+  function proofDiagram(){
+    const fs=clamp(unit*.37,12,17);
+    const fg=colors.foreground;
+    c.save();c.lineJoin='round';c.lineCap='round';
+    for(const lower of [false,true]){
+      c.save();if(lower)c.translate(0,6);
+      const col=lower?colors.two:colors.one;
+      const tip=lower?[5,3]:[8,2];
+      const edge=[[0,5],tip,[13,0]];
+      const opacity=.78-.42*ease(.03,.22);
+      for(let i=0;i<=13;i++)stroke([[i,0],[i,5]],colors.grid,.9);
+      for(let j=0;j<=5;j++)stroke([[0,j],[13,j]],colors.grid,.9);
+      for(let i=3;i>=0;i--){
+        c.save();c.translate(...parts[i][lower?'end':'home']);
+        c.globalAlpha=opacity;
+        const p=path(i);c.fillStyle=colors['p'+i];c.fill(p);
+        c.lineWidth=1.4/unit;c.strokeStyle=colors.print;c.stroke(p);c.restore();
+      }
+      stroke([[0,0],[13,0],[13,5],[0,5],[0,0]],fg,1);
+      const label=lower?'凸出來':'凹進去';
+      const [x,y]=tip;
+      c.save();c.globalAlpha=.25+.75*ease(0,.12);
+      txt(label,1.65,.78,col,fs,true);
+      stroke([[Math.max(2.8,1.65+1.8*fs/unit),.78],[x-1.15,.78],[x,y]],col,1.5);
+      stroke(edge,col,2.2);
+      dot(x,y,4/unit,col);
+      stroke([[0,5],[13,0]],colors.card,2.1,[5,4]);
+      stroke([[0,5],[13,0]],fg,1,[5,4]);
+      c.restore();
+      if(lower){
+        c.fillStyle=colors.card;c.fillRect(7,4,1,1);
+        stroke([[7,4],[8,4],[8,5],[7,5],[7,4]],fg,2.1);
+        if(progress<.6)txt('?',7.5,4.5,fg,fs,true);
+      }
+      c.restore();
+    }
+    for(const lower of [true,false]){
+      const t=lower?ease(.23,.65):ease(.38,.80);
+      if(t===0)continue;
+      const pts=halfCell(lower,t),col=lower?colors.two:colors.one;
+      c.beginPath();c.moveTo(...pts[0]);c.lineTo(...pts[1]);c.lineTo(...pts[2]);c.closePath();
+      c.fillStyle=col;c.fill();
+      stroke(pts,col,2.2-1.5*t);
+      stroke([pts[0],pts[2]],colors.card,1.1*t);
+    }
+    if(progress>=.94){
+      stroke([[7,10],[8,10],[8,11],[7,11],[7,10]],fg,1.7);
+      c.globalAlpha=ease(.94,1);
+      txt('剛好一格！',10.68,10.48,fg,fs,true);
+      stroke([[8.96,10.5],[8.27,10.5]],fg,1.5);
+    }
+    c.restore();
+  }
+  function playProof(){
+    progress=reduce()&&mode!=='proof'?1:0;
+    set('proof',false);
+    if(progress===1){save();return}
+    const start=performance.now();
+    function tick(now){
+      progress=clamp((now-start)/duration,0,1);
+      draw();
+      if(progress<1)frame=requestAnimationFrame(tick);
+      else{update();save()}
+    }
+    frame=requestAnimationFrame(tick);
+  }
+
+  function layers(){
+    // A correctly placed piece slides under the pieces the student still needs.
+    const priority=i=>(drag&&selected===i?4:0)+(parts[i].end.every((v,j)=>near(pos[i][j],v))?0:2)+(selected===i?1:0);
+    return [3,2,1,0].sort((a,b)=>priority(a)-priority(b));
+  }
+  function draw(){
+    if(!W)return;
+    c.setTransform(board.width/W,0,0,board.height/H,0,0);c.clearRect(0,0,W,H);
+    c.translate(dx,dy);c.scale(unit,unit);
+    if(mode==='proof')return proofDiagram();
+    for(const bottom of [false,true]){
+      c.save();if(bottom)c.translate(0,gap);
+      for(let i=0;i<=13;i++)stroke([[i,0],[i,5]],colors.grid,.9);
+      for(let j=0;j<=5;j++)stroke([[0,j],[13,j]],colors.grid,.9);
+      const f=clamp(unit*.36,11,16);
+      txt(bottom?'下':'上',-.62,.42,colors.foreground,f,true);
+      c.save();
+      for(const i of bottom&&mode==='hand'?layers():[3,2,1,0])tile(i,bottom);
+      c.restore();
+      stroke([[0,0],[13,0],[13,5],[0,5],[0,0]],colors.foreground,1.05);
+      if(bottom&&at('end')&&mode!=='moving'){
+        c.fillStyle=colors.card;c.fillRect(7,4,1,1);
+        stroke([[7,4],[8,4],[8,5],[7,5],[7,4]],colors.print,1.65);
+      }
+      c.restore();
+    }
+  }
+  function resize(){
+    W=board.clientWidth;if(!W)return;
+    unit=Math.min((W-34)/13,44);
+    H=Math.ceil((gap+5)*unit+32);
+    dx=(W-13*unit)/2+8;dy=16;
+    board.style.height=(H+2)+'px';
+    const res=clamp(devicePixelRatio,2,3);
+    board.width=Math.round(W*res);board.height=Math.round(H*res);draw();
+  }
+  function update(){
+    const practice=mode==='hand',proof=mode==='proof',busy=mode==='moving',done=at('end');
+    const state=proof?'兩個三角形的斜度不一樣':busy?'下圖重排中':practice?(done?'拼好了！空出 1 格':'拖曳下方四塊拼片'):'同樣四片，上下比一比';
+    count.textContent=state;
+    move.textContent=practice&&!done?'示範重排':'重排四片';
+    manual.textContent=practice?'重新拼':'自己拼';
+    el('size').hidden=proof;
+    if(proof)move.textContent='重播動畫';
+    explain.textContent=proof?'回到拼圖':'看原理';
+    for(const b of [move,manual,explain])b.disabled=busy;
+    manual.setAttribute('aria-pressed',practice);explain.setAttribute('aria-pressed',proof);
+    hand.hidden=!practice;
+    board.classList.toggle('manual',practice);
+    keys.forEach((key,i)=>key.setAttribute('aria-pressed',i===selected));
+    board.setAttribute('aria-label',state+'。'+(practice?'選取下圖拼片，以滑鼠、手指或方向鍵移動。':proof?'上圖凹進去的部分和下圖凸出來的部分各占半格，合起來剛好補滿空格。':'上圖拼滿，下圖底邊從左數第八格是空的。'));
+    const note=document.getElementById('teacher');
+    if(note)note.hidden=proof;
+    if(note)note.innerHTML=proof?'':practice&&!done?'上圖保持不動。試著把下圖的小三角形移到左下角，大三角形移到右上角，再把兩塊階梯形拼好。可拖曳，或選取編號後按方向鍵。':'<strong>先猜一猜</strong>　四塊拼片沒有變大，也沒有變小。為什麼下圖的底邊會空出一格？';
+    draw();
+  }
+  function save(){
+    window.openai?.setWidgetState?.({modelContent:{view:count.textContent},privateContent:{mode,pos}})?.catch(()=>{});
+  }
+  function stop(){
+    cancelAnimationFrame(frame);drag=null;board.classList.remove('holding');
+  }
+  function set(k,record=true){
+    stop();mode=k;pos=choose(k==='hand'?'home':'end');selected=1;
+    update();if(record)save();
+  }
+  move.onclick=()=>{
+    if(mode==='proof')return playProof();
+    if(reduce())return set('compare');
+    stop();
+    const start=mode==='hand'&&!at('end')?pos.map(p=>p.slice()):choose('home');
+    const goal=choose('end'),t0=performance.now();
+    mode='moving';pos=start;update();
+    function tick(now){
+      const t=clamp((now-t0-450)/2650,0,1);
+      if(t===1)return set('compare');
+      pos=goal.map(([x,y],i)=>{
+        let u=clamp((t-[.18,0,.43,.45][i])/.55,0,1);u=u*u*(3-2*u);
+        const [a,b]=start[i],arc=near(x,a)&&near(y,b)?0:Math.sin(u*Math.PI);
+        return [a+(x-a)*u,clamp(b+(y-b)*u+[-.8,-1.2,.2,0][i]*arc,0,i===0?2:3)];
+      });
+      draw();frame=requestAnimationFrame(tick);
+    }
+    frame=requestAnimationFrame(tick);
+  };
+  manual.onclick=()=>set('hand');
+  explain.onclick=()=>mode==='proof'?set('compare'):playProof();
+  function point(e){
+    const r=board.getBoundingClientRect();
+    return [(e.clientX-r.left-board.clientLeft-dx)/unit,(e.clientY-r.top-board.clientTop-dy)/unit-gap];
+  }
+  function place(i,x,y,snap){
+    if(snap){x=Math.round(x);y=Math.round(y)}
+    pos[i]=[clamp(x,0,i===0?5:8),clamp(y,0,i===0?2:3)];
+  }
+  board.onpointerdown=e=>{
+    if(mode!=='hand'||drag)return;
+    const [x,y]=point(e);
+    c.save();c.resetTransform();
+    const pick=layers().reverse().find(i=>c.isPointInPath(path(i),x-pos[i][0],y-pos[i][1]));
+    c.restore();if(pick===undefined)return;
+    selected=pick;drag={id:e.pointerId,x:x-pos[pick][0],y:y-pos[pick][1]};
+    board.setPointerCapture(e.pointerId);board.classList.add('holding');draw();
+  };
+  board.onpointermove=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const [x,y]=point(e);place(selected,x-drag.x,y-drag.y,false);draw();
+  };
+  board.onpointerup=board.onpointercancel=board.onlostpointercapture=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    place(selected,...pos[selected],true);drag=null;board.classList.remove('holding');update();save();
+  };
+  keys.forEach((key,i)=>{
+    key.onclick=()=>{selected=i;update()};
+    key.onkeydown=e=>{
+      const delta={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+      if(!delta)return;
+      e.preventDefault();selected=i;place(i,pos[i][0]+delta[0],pos[i][1]+delta[1],true);update();save();
+    };
+  });
+  function restore(s){
+    const v=s?.privateContent;
+    if(!v||!['compare','hand','proof'].includes(v.mode))return;
+    if(v.mode==='proof')progress=1;
+    set(v.mode,false);
+    if(mode==='hand'&&Array.isArray(v.pos)&&v.pos.length===4&&v.pos.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))){
+      v.pos.forEach(([x,y],i)=>place(i,x,y,false));update();
+    }
+  }
+  palette();update();restore(window.openai?.widgetState);
+  document.addEventListener('DOMContentLoaded',update,{once:true});
+  window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',palette);
+  new ResizeObserver(()=>{if(board.clientWidth!==W)resize()}).observe(board);
+})();
+</script>
+<!-- end-demo -->
+<section id="teacher" aria-live="polite"></section>
+<footer>四塊拼片的面積　12 ＋ 5 ＋ 7 ＋ 8 ＝ 32 格</footer>
+</main>
+</html>
+
+
+
